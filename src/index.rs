@@ -285,6 +285,7 @@ impl Index {
                 idx
             }
             None => {
+                eprintln!("cx: no index found, creating one...");
                 let mut idx = Index {
                     root: root.to_path_buf(),
                     db: Some(db),
