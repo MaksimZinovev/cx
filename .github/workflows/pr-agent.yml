@@ -25,6 +25,7 @@ jobs:
           # Model configuration - using OpenRouter with minimax
           config.model: "openrouter/minimax/minimax-m2.7"
           config.fallback_models: '["openrouter/minimax/minimax-m2.7"]'
+          config.custom_model_max_tokens: "128000"
           # Enable automatic tools
           github_action_config.auto_review: "true"
           github_action_config.auto_describe: "true"
