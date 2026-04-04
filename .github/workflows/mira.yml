@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install mira
-        run: pip install mira-reviewer
+        run: pip install git+https://github.com/miracodeai/mira.git
       - name: Review PR
         env:
           GITHUB_TOKEN: ${{ github.token }}
