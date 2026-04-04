@@ -479,7 +479,7 @@ impl Index {
         }
 
         // Final progress line
-        if !quiet && total > 0 {
+        if !quiet {
             let elapsed = start.elapsed();
             // Clear the progress line using ANSI escape code, then print final summary
             eprint!("\r\x1b[K");
