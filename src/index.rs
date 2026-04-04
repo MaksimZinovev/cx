@@ -235,7 +235,7 @@ impl Index {
     /// Tries a shared (read-only) open first so multiple cx processes can
     /// run concurrently.  Falls back to an exclusive open only when the
     /// index needs to be created or updated.
-    pub fn load_or_build(root: &Path) -> Self {
+    pub fn load_or_build(root: &Path, quiet: bool) -> Self {
         let db_path = cache_path_for(root);
         if let Some(parent) = db_path.parent() {
             let _ = fs::create_dir_all(parent);
@@ -281,17 +281,19 @@ impl Index {
         match load_entries(&db) {
             Some(entries) => {
                 let mut idx = Index { root: root.to_path_buf(), db: Some(db), entries };
-                idx.incremental_update();
+                idx.incremental_update(quiet);
                 idx
             }
             None => {
-                eprintln!("cx: no index found, creating one...");
+                if !quiet {
+                    eprintln!("cx: no index found, creating one...");
+                }
                 let mut idx = Index {
                     root: root.to_path_buf(),
                     db: Some(db),
                     entries: HashMap::new(),
                 };
-                idx.full_crawl();
+                idx.full_crawl(quiet);
                 idx.save_all();
                 idx
             }
@@ -299,7 +301,10 @@ impl Index {
     }
 
     /// Crawl from project root, collecting all supported files.
-    fn full_crawl(&mut self) {
+    fn full_crawl(&mut self, quiet: bool) {
+        use std::io::Write;
+        use std::time::Instant;
+
         let mut missing_langs: HashMap<String, usize> = HashMap::new();
 
         // Collect files first so we can show progress
@@ -316,14 +321,14 @@ impl Index {
             .collect();
 
         let total = files.len();
-        if total > 0 {
-            eprintln!("cx: indexing {} files...", total);
+        if total == 0 {
+            return;
         }
 
+        let start = Instant::now();
+        let mut total_symbols = 0usize;
+
         for (i, (abs_path, rel_path, lang, mtime)) in files.iter().enumerate() {
-            if total >= 100 && (i + 1) % (total / 10) == 0 {
-                eprintln!("cx: indexed {}/{}...", i + 1, total);
-            }
             let symbols = match fs::read(abs_path) {
                 Ok(source) => match parse_and_extract(lang, &source, abs_path) {
                     Ok(syms) => syms,
@@ -338,10 +343,30 @@ impl Index {
                     continue;
                 }
             };
+
+            total_symbols += symbols.len();
             self.entries.insert(rel_path.clone(), FileData {
                 meta: FileEntry::new(*mtime, lang),
                 symbols,
             });
+
+            // In-place progress update
+            if !quiet {
+                let elapsed = start.elapsed();
+                eprint!("\rIndexing {}/{} files ({} symbols) in {:.1}s...",
+                    i + 1, total, total_symbols, elapsed.as_secs_f64());
+                let _ = std::io::stderr().flush();
+            }
+        }
+
+        // Final progress line
+        if !quiet {
+            let elapsed = start.elapsed();
+            // Clear the progress line with spaces, then print final summary
+            eprint!("\r{}", " ".repeat(80));
+            eprint!("\rIndexed {} files ({} symbols) in {:.1}s",
+                total, total_symbols, elapsed.as_secs_f64());
+            eprintln!();
         }
 
         // UX: warn about missing grammars
@@ -368,7 +393,10 @@ impl Index {
     }
 
     /// Check for changed/new/deleted files and update the index.
-    fn incremental_update(&mut self) {
+    fn incremental_update(&mut self, quiet: bool) {
+        use std::io::Write;
+        use std::time::Instant;
+
         let mut on_disk: HashMap<PathBuf, (SystemTime, &str)> = HashMap::new();
         let mut missing_langs: HashSet<String> = HashSet::new();
 
@@ -411,15 +439,15 @@ impl Index {
             .collect();
 
         let total = stale.len();
-        if total > 0 {
-            eprintln!("cx: updating {} files...", total);
+        if total == 0 {
+            return;
         }
+
+        let start = Instant::now();
+        let mut total_symbols = 0usize;
 
         let mut changed_paths: Vec<PathBuf> = Vec::new();
         for (i, (path, mtime, lang)) in stale.iter().enumerate() {
-            if total >= 100 && (i + 1) % (total / 10) == 0 {
-                eprintln!("cx: indexed {}/{}...", i + 1, total);
-            }
             let file_entry = FileEntry::new(*mtime, lang);
             let abs_path = self.root.join(path);
             let symbols = match fs::read(&abs_path) {
@@ -433,11 +461,31 @@ impl Index {
                 },
                 Err(_) => continue,
             };
+
+            total_symbols += symbols.len();
             self.entries.insert(path.clone(), FileData {
                 meta: file_entry,
                 symbols,
             });
             changed_paths.push(path.clone());
+
+            // In-place progress update
+            if !quiet {
+                let elapsed = start.elapsed();
+                eprint!("\rUpdating {}/{} files ({} symbols) in {:.1}s...",
+                    i + 1, total, total_symbols, elapsed.as_secs_f64());
+                let _ = std::io::stderr().flush();
+            }
+        }
+
+        // Final progress line
+        if !quiet && total > 0 {
+            let elapsed = start.elapsed();
+            // Clear the progress line with spaces, then print final summary
+            eprint!("\r{}", " ".repeat(80));
+            eprint!("\rUpdated {} files ({} symbols) in {:.1}s",
+                total, total_symbols, elapsed.as_secs_f64());
+            eprintln!();
         }
 
         for lang in &missing_langs {
@@ -649,7 +697,7 @@ mod tests {
             db: Some(db),
             entries: HashMap::new(),
         };
-        idx.full_crawl();
+        idx.full_crawl(true);
 
         assert!(idx.entries.contains_key(&PathBuf::from("src/main.rs")));
         for path in idx.entries.keys() {
@@ -681,7 +729,7 @@ mod tests {
             }
             fs::write(&full, content).unwrap();
         }
-        let idx = Index::load_or_build(dir.path());
+        let idx = Index::load_or_build(dir.path(), true);
         (dir, idx)
     }
 
@@ -713,7 +761,7 @@ mod tests {
 
         // Drop and reload — should get same data from redb
         drop(idx);
-        let idx2 = Index::load_or_build(dir.path());
+        let idx2 = Index::load_or_build(dir.path(), true);
         assert_eq!(idx2.entries.len(), file_count);
         assert_eq!(
             idx2.entries.get(&PathBuf::from("src/main.rs")).unwrap().symbols.len(),
@@ -730,20 +778,20 @@ mod tests {
         fs::write(dir.path().join("src/b.rs"), "fn b() {}\n").unwrap();
 
         // Build index with both files
-        let idx = Index::load_or_build(dir.path());
+        let idx = Index::load_or_build(dir.path(), true);
         assert!(idx.entries.contains_key(&PathBuf::from("src/a.rs")));
         assert!(idx.entries.contains_key(&PathBuf::from("src/b.rs")));
         drop(idx);
 
         // Remove b.rs, rebuild
         fs::remove_file(dir.path().join("src/b.rs")).unwrap();
-        let idx2 = Index::load_or_build(dir.path());
+        let idx2 = Index::load_or_build(dir.path(), true);
         assert!(idx2.entries.contains_key(&PathBuf::from("src/a.rs")));
         assert!(!idx2.entries.contains_key(&PathBuf::from("src/b.rs")));
 
         // Reload again — b.rs should still be gone from redb
         drop(idx2);
-        let idx3 = Index::load_or_build(dir.path());
+        let idx3 = Index::load_or_build(dir.path(), true);
         assert!(!idx3.entries.contains_key(&PathBuf::from("src/b.rs")));
     }
 
@@ -755,7 +803,7 @@ mod tests {
         fs::create_dir_all(dir.path().join("src")).unwrap();
         fs::write(dir.path().join("src/a.rs"), "fn a() {}\n").unwrap();
 
-        let idx = Index::load_or_build(dir.path());
+        let idx = Index::load_or_build(dir.path(), true);
         assert_eq!(idx.entries.len(), 1);
         drop(idx);
 
@@ -767,7 +815,7 @@ mod tests {
         fs::File::options().write(true).open(&b_path).unwrap()
             .set_times(fs::FileTimes::new().set_modified(future)).unwrap();
 
-        let idx2 = Index::load_or_build(dir.path());
+        let idx2 = Index::load_or_build(dir.path(), true);
         assert_eq!(idx2.entries.len(), 2);
         assert!(idx2.entries.contains_key(&PathBuf::from("src/b.rs")));
         assert_eq!(idx2.entries.get(&PathBuf::from("src/b.rs")).unwrap().symbols.len(), 1);
@@ -781,7 +829,7 @@ mod tests {
         fs::create_dir_all(dir.path().join("src")).unwrap();
         fs::write(dir.path().join("src/a.rs"), "fn a() {}\n").unwrap();
 
-        let idx = Index::load_or_build(dir.path());
+        let idx = Index::load_or_build(dir.path(), true);
         assert_eq!(idx.entries.get(&PathBuf::from("src/a.rs")).unwrap().symbols.len(), 1);
         drop(idx);
 
@@ -793,7 +841,7 @@ mod tests {
         fs::File::options().write(true).open(&a_path).unwrap()
             .set_times(fs::FileTimes::new().set_modified(future)).unwrap();
 
-        let idx2 = Index::load_or_build(dir.path());
+        let idx2 = Index::load_or_build(dir.path(), true);
         assert_eq!(
             idx2.entries.get(&PathBuf::from("src/a.rs")).unwrap().symbols.len(),
             2,
@@ -810,14 +858,14 @@ mod tests {
         fs::write(dir.path().join("src/a.rs"), "fn a() {}\n").unwrap();
         fs::write(dir.path().join("src/b.rs"), "fn b() {}\n").unwrap();
 
-        let idx = Index::load_or_build(dir.path());
+        let idx = Index::load_or_build(dir.path(), true);
         assert_eq!(idx.entries.len(), 2);
         drop(idx);
 
         // Delete one file
         fs::remove_file(dir.path().join("src/b.rs")).unwrap();
 
-        let idx2 = Index::load_or_build(dir.path());
+        let idx2 = Index::load_or_build(dir.path(), true);
         assert_eq!(idx2.entries.len(), 1);
         assert!(idx2.entries.contains_key(&PathBuf::from("src/a.rs")));
         assert!(!idx2.entries.contains_key(&PathBuf::from("src/b.rs")));
@@ -832,7 +880,7 @@ mod tests {
         fs::write(dir.path().join("src/a.rs"), "fn a() {}\n").unwrap();
 
         // Build normally
-        let idx = Index::load_or_build(dir.path());
+        let idx = Index::load_or_build(dir.path(), true);
         assert!(idx.entries.contains_key(&PathBuf::from("src/a.rs")));
         drop(idx);
 
@@ -849,7 +897,7 @@ mod tests {
         drop(db);
 
         // Reload — should detect version mismatch and rebuild
-        let idx2 = Index::load_or_build(dir.path());
+        let idx2 = Index::load_or_build(dir.path(), true);
         assert!(idx2.entries.contains_key(&PathBuf::from("src/a.rs")));
     }
 
@@ -865,7 +913,7 @@ mod tests {
         drop(idx);
 
         // Reload and verify symbols survive the roundtrip through redb + bincode
-        let idx2 = Index::load_or_build(dir.path());
+        let idx2 = Index::load_or_build(dir.path(), true);
         let syms2 = &idx2.entries.get(&PathBuf::from("src/main.rs")).unwrap().symbols;
         assert!(syms2.iter().any(|s| s.name == "foo" && s.kind == SymbolKind::Fn));
         assert!(syms2.iter().any(|s| s.name == "Bar" && s.kind == SymbolKind::Struct));

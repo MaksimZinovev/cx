@@ -25,6 +25,9 @@ struct Cli {
     #[arg(long, global = true)]
     json: bool,
 
+    /// Suppress progress output during indexing
+    #[arg(long, global = true)]
+    quiet: bool,
 }
 
 #[derive(Subcommand)]
@@ -144,7 +147,7 @@ fn main() {
 
     let exit_code = match cli.command {
         Commands::Overview { path, full } => {
-            let idx = index::Index::load_or_build(&root);
+            let idx = index::Index::load_or_build(&root, cli.quiet);
             let abs = if path.is_absolute() { path.clone() } else {
                 root.join(&path)
             };
@@ -155,15 +158,15 @@ fn main() {
             }
         }
         Commands::Symbols { file, name, kind } => {
-            let idx = index::Index::load_or_build(&root);
+            let idx = index::Index::load_or_build(&root, cli.quiet);
             query::symbols(&idx, file.as_deref(), name.as_deref(), kind, cli.json)
         }
         Commands::Definition { name, from, kind, max_lines } => {
-            let idx = index::Index::load_or_build(&root);
+            let idx = index::Index::load_or_build(&root, cli.quiet);
             query::definition(&idx, &name, from.as_deref(), kind, max_lines, cli.json)
         }
         Commands::References { name, file, unique } => {
-            let idx = index::Index::load_or_build(&root);
+            let idx = index::Index::load_or_build(&root, cli.quiet);
             query::references(&idx, &name, file.as_deref(), unique, cli.json)
         }
         Commands::Lang { action } => {
