@@ -28,6 +28,16 @@ On Windows (PowerShell):
 irm https://raw.githubusercontent.com/ind-igo/cx/master/install.ps1 | iex
 ```
 
+### Update from source
+
+If you installed from a local clone, update after new releases:
+
+```bash
+cd /path/to/cx/repo          # go to your local clone
+git checkout master && git pull   # get latest changes
+cargo install --path . --force    # reinstall
+```
+
 ## Agent integration
 
 `cx skill` prints a prompt that teaches any coding agent to prefer cx over raw file reads. Pipe it into whichever instructions file your agent reads:
