@@ -51,6 +51,46 @@ cargo test
 # cargo install --path .
 ```
 
+## Verification: ANSI Escape Code Fix (PR Review)
+
+The hardcoded 80-space clearing was replaced with ANSI escape code `\x1b[K` (clear to end of line).
+
+### Why This Matters
+
+On terminals wider than 80 characters, the old approach left leftover characters from previous progress lines.
+
+### Verification Steps
+
+```shell
+# Step 1: Build and check terminal width
+cargo build
+echo "Terminal width: $(tput cols)"
+
+# Step 2: Test full crawl (clears index first)
+./target/debug/cx cache clean
+./target/debug/cx overview . 2>&1 | tee /tmp/cx_output.txt
+
+# Step 3: Verify ANSI escape code is present in output
+hexdump -C /tmp/cx_output.txt | grep -A2 -B2 "1b 5b 4b"
+# Expected: should show "0d 1b 5b 4b 0d" (CR ESC [ K CR)
+# This confirms \x1b[K is being emitted
+
+# Step 4: Test incremental update
+touch src/main.rs  # trigger update
+./target/debug/cx overview . 2>&1 | tee /tmp/cx_update.txt
+hexdump -C /tmp/cx_update.txt | grep -A2 -B2 "1b 5b 4b"
+# Expected: same ANSI escape code present
+
+# Step 5: Run tests
+cargo test
+```
+
+### Expected Results
+
+- Hex dump shows `1b 5b 4b` (ANSI ESC[K sequence)
+- Works correctly on any terminal width (not just 80 chars)
+- All tests pass
+
 ## Status: COMPLETED
 
 Branch: feat/progress-feedback-indexing
