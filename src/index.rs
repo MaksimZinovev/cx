@@ -362,8 +362,8 @@ impl Index {
         // Final progress line
         if !quiet {
             let elapsed = start.elapsed();
-            // Clear the progress line with spaces, then print final summary
-            eprint!("\r{}", " ".repeat(80));
+            // Clear the progress line using ANSI escape code, then print final summary
+            eprint!("\r\x1b[K");
             eprint!("\rIndexed {} files ({} symbols) in {:.1}s",
                 total, total_symbols, elapsed.as_secs_f64());
             eprintln!();
@@ -481,8 +481,8 @@ impl Index {
         // Final progress line
         if !quiet && total > 0 {
             let elapsed = start.elapsed();
-            // Clear the progress line with spaces, then print final summary
-            eprint!("\r{}", " ".repeat(80));
+            // Clear the progress line using ANSI escape code, then print final summary
+            eprint!("\r\x1b[K");
             eprint!("\rUpdated {} files ({} symbols) in {:.1}s",
                 total, total_symbols, elapsed.as_secs_f64());
             eprintln!();
