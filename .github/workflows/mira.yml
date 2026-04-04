@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mira-reviewer/mira/.github/actions/mira-review@main
+      - uses: miracodeai/mira/.github/actions/mira-review@main
         with:
           api_key: ${{ secrets.OPENROUTER_API_KEY }}
         env:
