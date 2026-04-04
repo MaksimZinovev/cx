@@ -184,6 +184,11 @@ fn load_entries(db: &impl ReadableDatabase) -> Option<HashMap<PathBuf, FileData>
 
 /// Check if any files on disk have changed compared to indexed entries.
 fn needs_update(root: &Path, entries: &HashMap<PathBuf, FileData>) -> bool {
+    // Empty index always needs update (e.g., after installing grammars)
+    if entries.is_empty() {
+        return true;
+    }
+
     // Collect languages that are known-installed (have at least one indexed file).
     let indexed_langs: std::collections::HashSet<&str> = entries
         .values()
@@ -280,6 +285,7 @@ impl Index {
                 idx
             }
             None => {
+                eprintln!("cx: no index found, creating one...");
                 let mut idx = Index {
                     root: root.to_path_buf(),
                     db: Some(db),
@@ -863,5 +869,18 @@ mod tests {
         let syms2 = &idx2.entries.get(&PathBuf::from("src/main.rs")).unwrap().symbols;
         assert!(syms2.iter().any(|s| s.name == "foo" && s.kind == SymbolKind::Fn));
         assert!(syms2.iter().any(|s| s.name == "Bar" && s.kind == SymbolKind::Struct));
+    }
+
+    #[test]
+    fn test_needs_update_returns_true_for_empty_entries() {
+        init_grammar_cache();
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join(".git")).unwrap();
+        fs::create_dir_all(dir.path().join("src")).unwrap();
+        fs::write(dir.path().join("src/main.rs"), "fn main() {}\n").unwrap();
+
+        // Empty entries should always trigger an update
+        let empty_entries: HashMap<PathBuf, FileData> = HashMap::new();
+        assert!(needs_update(dir.path(), &empty_entries), "empty entries should need update");
     }
 }

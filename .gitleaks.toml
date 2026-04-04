@@ -1,0 +1,24 @@
+# Gitleaks configuration
+# https://github.com/gitleaks/gitleaks#configuration
+
+title = "Gitleaks configuration for cx"
+
+[extend]
+# Use the default gitleaks rules as a base
+useDefault = true
+
+# Add custom rules or overrides below
+# Example: allowlist for specific patterns
+# [[rules]]
+# id = "generic-api-key"
+# [rules.allowlist]
+# description = "Allow specific test keys"
+# regexes = ['''test-key-.*''']
+
+# Global allowlist (uncomment and modify as needed)
+# [allowlist]
+# description = "Global allowlist"
+# paths = [
+#     '''^tests/''',
+#     '''^\.specstory/''',
+# ]

@@ -430,7 +430,9 @@ pub fn dir_overview(
         .collect();
 
     if all_entries.is_empty() {
-        eprintln!("cx: no indexed files under {}", display_path(&rel_dir));
+        let dir_display = display_path(&rel_dir);
+        eprintln!("cx: no indexed files under {}", dir_display);
+        eprintln!("cx: try `cx cache clean` to rebuild the index, or `cx --help` for more options");
         return 1;
     }
 

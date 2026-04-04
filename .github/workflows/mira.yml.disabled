@@ -1,0 +1,23 @@
+name: Mira Review
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install mira
+        run: pip install git+https://github.com/miracodeai/mira.git
+      - name: Debug secret
+        run: echo "Secret length $(echo -n "${{ secrets.OPENROUTER_API_KEY }}" | wc -c)"
+      - name: Review PR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          mira review --pr "${{ github.repository }}#${{ github.event.pull_request.number }}" --model openrouter/minimax/minimax-m2.7
