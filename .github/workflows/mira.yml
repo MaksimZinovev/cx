@@ -14,7 +14,7 @@ jobs:
       - name: Install mira
         run: pip install git+https://github.com/miracodeai/mira.git
       - name: Debug secret
-        run: echo "Secret length: $(echo -n "${{ secrets.OPENROUTER_API_KEY }}" | wc -c)"
+        run: echo "Secret length $(echo -n "${{ secrets.OPENROUTER_API_KEY }}" | wc -c)"
       - name: Review PR
         env:
           GITHUB_TOKEN: ${{ github.token }}
