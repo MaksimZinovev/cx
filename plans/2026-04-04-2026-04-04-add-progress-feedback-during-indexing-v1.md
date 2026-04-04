@@ -12,34 +12,87 @@ Make indexing visible and informative by showing progress (files indexed, symbol
 
 **Note:** This is a small, focused task — only progress display, not the indexing logic itself.
 
-## Clarifying Questions
+## Decisions
 
-1. **What level of progress detail should be shown?**
-   - Option A: Minimal — "Indexing... (42 files)"
-   - Option B: Moderate — "Indexed 42/100 files (128 symbols)..."
-   - Option C: Detailed — file-by-file with timing (verbose mode only)
-
-2. **Should progress update in-place or print new lines?**
-   - Option A: In-place (using carriage return `\r`) — cleaner output
-   - Option B: New lines for each update — better for logs
-   - Option C: Single summary line at end only
-
-3. **Should progress be shown for auto-index on first run?**
-   - Option A: Yes, same as explicit `cx index`
-   - Option B: No, silent for auto-index (less intrusive)
-   - Option C: Configurable via flag or config file
+1. **Detail level:** Moderate — "Indexed 42/100 files (128 symbols) in 2.3s"
+2. **Update style:** In-place using carriage return `\r`
+3. **Scope:** Show for both `cx index` and auto-index
 
 ## Implementation Plan
 
-- [ ] Add progress tracking to `Index::build` in `src/index.rs`
-- [ ] Create progress display module or function (files count, symbols, time)
-- [ ] Hook progress display into indexing loop
-- [ ] Add `--quiet` flag to suppress progress output
-- [ ] Test progress display with various project sizes
+- [x] Add progress tracking to `full_crawl()` in `src/index.rs`
+- [x] Add progress tracking to `incremental_update()` in `src/index.rs`
+- [x] Add `--quiet` flag to suppress progress output
+- [x] Update test calls to pass `quiet` parameter
+- [x] Test suite passes (141 tests)
 
 ## Verification Criteria
 
-- [ ] `cx index` shows progress with file and symbol counts
-- [ ] Progress updates during indexing (not just at end)
-- [ ] `--quiet` flag suppresses progress output
-- [ ] Test suite passes
+- [x] Progress shows file count, symbol count, and elapsed time
+- [x] Progress updates in-place (not new lines)
+- [x] `--quiet` flag suppresses progress output
+- [x] Test suite passes
+
+## Verification Instructions
+
+```shell
+# Step 1: Test progress display (delete existing index first)
+rm -f $(cx cache path)
+cargo run -- overview .  # should show: "Indexed N/M files (X symbols) in Y.Ys"
+
+# Step 2: Test --quiet flag
+rm -f $(cx cache path)
+cargo run -- --quiet overview .  # should NOT show progress output
+
+# Step 3: Run test suite
+cargo test
+
+# Optional: Install to replace system cx
+# cargo install --path .
+```
+
+## Verification: ANSI Escape Code Fix (PR Review)
+
+The hardcoded 80-space clearing was replaced with ANSI escape code `\x1b[K` (clear to end of line).
+
+### Why This Matters
+
+On terminals wider than 80 characters, the old approach left leftover characters from previous progress lines.
+
+### Verification Steps
+
+```shell
+# Step 1: Build and check terminal width
+cargo build
+echo "Terminal width: $(tput cols)"
+
+# Step 2: Test full crawl (clears index first)
+./target/debug/cx cache clean
+./target/debug/cx overview . 2>&1 | tee /tmp/cx_output.txt
+
+# Step 3: Verify ANSI escape code is present in output
+hexdump -C /tmp/cx_output.txt | grep -A2 -B2 "1b 5b 4b"
+# Expected: should show "0d 1b 5b 4b 0d" (CR ESC [ K CR)
+# This confirms \x1b[K is being emitted
+
+# Step 4: Test incremental update
+touch src/main.rs  # trigger update
+./target/debug/cx overview . 2>&1 | tee /tmp/cx_update.txt
+hexdump -C /tmp/cx_update.txt | grep -A2 -B2 "1b 5b 4b"
+# Expected: same ANSI escape code present
+
+# Step 5: Run tests
+cargo test
+```
+
+### Expected Results
+
+- Hex dump shows `1b 5b 4b` (ANSI ESC[K sequence)
+- Works correctly on any terminal width (not just 80 chars)
+- All tests pass
+
+## Status: COMPLETED
+
+Branch: feat/progress-feedback-indexing
+Issue: https://github.com/MaksimZinovev/cx/issues/3
+Commit: 7754bf3
